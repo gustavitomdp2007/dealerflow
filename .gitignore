@@ -1,0 +1,44 @@
+# deps
+node_modules/
+.pnpm-store/
+
+# build
+dist/
+build/
+.next/
+out/
+*.tsbuildinfo
+
+# env — nunca commitear
+.env
+.env.*
+!.env.example
+
+# datos locales
+*.sqlite
+*.db
+pgdata/
+/tmp/
+
+# artefactos de media generados
+uploads/
+media/
+
+# logs
+*.log
+logs/
+
+# tests
+coverage/
+playwright-report/
+test-results/
+
+# SO / editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# secrets de herramientas
+.opencode/
