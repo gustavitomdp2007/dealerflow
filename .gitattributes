@@ -1,0 +1,9 @@
+# Normaliza los finales de linea: en Windows el repo se checkouta con CRLF,
+# pero lo que se commitea es siempre LF.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.webp binary
+*.ico binary
+pnpm-lock.yaml -diff

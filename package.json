@@ -1,0 +1,44 @@
+{
+  "name": "dealerflow",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "SaaS multi-tenant para concesionarias de autos",
+  "engines": {
+    "node": ">=22"
+  },
+  "packageManager": "pnpm@9.15.9",
+  "scripts": {
+    "build": "turbo run build",
+    "dev": "turbo run dev --parallel",
+    "dev:api": "pnpm --filter @dealerflow/api dev",
+    "dev:web": "pnpm --filter @dealerflow/web dev",
+    "dev:worker": "pnpm --filter @dealerflow/worker dev",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:embedded": "tsx scripts/dev-db.ts",
+    "db:migrate": "pnpm --filter @dealerflow/db migrate",
+    "db:seed": "tsx scripts/seed.ts",
+    "db:reset": "pnpm db:down && pnpm db:up && pnpm db:migrate && pnpm db:seed",
+    "smoke": "tsx scripts/smoke.ts",
+    "secrets": "node scripts/generate-secrets.mjs",
+    "clean": "turbo run clean && rm -rf node_modules .tmp"
+  },
+  "devDependencies": {
+    "@dealerflow/config": "workspace:^",
+    "@dealerflow/core": "workspace:^",
+    "@dealerflow/db": "workspace:^",
+    "@types/node": "^22.10.5",
+    "@types/pg": "^8.11.10",
+    "embedded-postgres": "18.4.0-beta.17",
+    "pg": "^8.13.1",
+    "tsx": "^4.19.2",
+    "turbo": "^2.4.2",
+    "typescript": "^5.7.3",
+    "vitest": "^3.0.5"
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "stream",
+  "globalEnv": [
+    "NODE_ENV",
+    "DATABASE_URL",
+    "DATABASE_ADMIN_URL",
+    "DATABASE_POOL_MAX",
+    "SESSION_SECRET",
+    "TOKEN_ENCRYPTION_KEY",
+    "APP_URL",
+    "API_URL",
+    "API_PORT",
+    "COOKIE_DOMAIN",
+    "ROOT_DOMAIN",
+    "RESERVED_DOMAIN",
+    "SESSION_TTL_HOURS",
+    "RATE_LIMIT_MAX",
+    "RATE_LIMIT_WINDOW_MS"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "outputs": ["dist/**", ".next/**", "!.next/cache/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "lint": {
+      "outputs": []
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "clean": {
+      "cache": false
+    }
+  }
+}

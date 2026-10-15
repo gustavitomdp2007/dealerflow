@@ -18,7 +18,9 @@ out/
 *.sqlite
 *.db
 pgdata/
-/tmp/
+.tmp/
+tmp/
+*.tsbuildinfo
 
 # artefactos de media generados
 uploads/

@@ -1,0 +1,10 @@
+[
+  "0000_extensions",
+  "0001_platform",
+  "0002_billing",
+  "0003_catalog",
+  "0004_crm",
+  "0005_integrations",
+  "0006_ops",
+  "0007_rls"
+]
