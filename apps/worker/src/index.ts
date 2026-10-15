@@ -1,8 +1,10 @@
 import { getEnv } from '@dealerflow/config';
 import { closePool } from '@dealerflow/db';
 import type { Job } from 'pg-boss';
-import { QUEUES, QUEUE_OPTIONS, createBoss } from './queues.js';
+import PgBoss from 'pg-boss';
+import { LocalStorage, S3Storage, type Storage, QUEUES, QUEUE_OPTIONS, queueOptions } from '@dealerflow/core';
 import { MAINTENANCE_CRON, PURGE_RATE_LIMITS_CRON, handleMaintenance } from './jobs/maintenance.js';
+import { processMediaUpload, sweepStaleUploads } from './jobs/media.js';
 
 /**
  * Bootstrap del worker.
@@ -12,30 +14,37 @@ import { MAINTENANCE_CRON, PURGE_RATE_LIMITS_CRON, handleMaintenance } from './j
  * microservicio que el proyecto necesita hoy.
  */
 const env = getEnv();
-const boss = createBoss();
+const storage = createStorage();
+
+const boss = new PgBoss({
+  connectionString: env.DATABASE_URL,
+  schema: 'pgboss',
+  application_name: 'dealerflow-worker',
+  monitorStateIntervalSeconds: 30,
+});
 
 await boss.start();
 console.log(`[worker] pg-boss arrancado (schema pgboss, ${env.NODE_ENV})`);
 
 // --- Handlers --------------------------------------------------------------
 
-for (const [name, options] of Object.entries(QUEUE_OPTIONS)) {
-  await boss.work(name, { batchSize: 10 }, async (jobs: Job<unknown>[]) => {
+for (const name of Object.keys(QUEUE_OPTIONS)) {
+  await boss.work(name, { batchSize: 5 }, async (jobs: Job<unknown>[]) => {
     for (const job of jobs) {
       const started = Date.now();
       try {
         const result = await handleJob(name, job);
-        console.log(`[worker] ${name} Â· ${job.id} Â· ok ${Date.now() - started}ms`);
-        void result;
+        console.log(`[worker] ${name} · ${job.id} · ok ${Date.now() - started}ms`, result ?? '');
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        console.error(`[worker] ${name} Â· ${job.id} Â· fallo: ${message}`);
+        console.error(`[worker] ${name} · ${job.id} · fallo: ${message}`);
         throw error; // pg-boss aplica el retry policy
       }
     }
   });
-  void options;
 }
+
+// --- Cron ------------------------------------------------------------------
 
 await boss.schedule(QUEUES.maintenance, MAINTENANCE_CRON, {
   kind: 'purge_sessions',
@@ -47,40 +56,67 @@ await boss.schedule(QUEUES.maintenance, PURGE_RATE_LIMITS_CRON, {
   name: 'purge-rate-limits-diario',
 });
 
+await boss.schedule(QUEUES.maintenance, '41 4 * * *', {
+  kind: 'sweep_media',
+  name: 'sweep-media-diario',
+});
+
 console.log(`[worker] colas activas: ${Object.keys(QUEUE_OPTIONS).join(', ')}`);
 
 /**
- * Dispatcher. Cada modulo de dominio (vehiculos, ML, IG, leads) va registrando
- * su handler aca a medida que se implementen las fases.
+ * Dispatcher. Cada modulo de dominio registra su handler aca.
  */
 async function handleJob(queue: string, job: Job<unknown>): Promise<unknown> {
   switch (queue) {
-    case QUEUES.maintenance:
-      return handleMaintenance(job);
-
-    // Fase 2
     case QUEUES.media:
-      // TODO(media.process): sharp -> thumbs + avif/webp + blurhash
-      return { skipped: true, reason: 'media processor pendiente (Fase 2)' };
+      return processMediaUpload(
+        (job.data as { uploadId: string }).uploadId,
+        (job.data as { tenantId: string }).tenantId,
+        storage,
+      );
 
-    // Fase 3
     case QUEUES.leads:
-      // TODO(leads.capture): dedupe + creacion + notificacion
-      return { skipped: true, reason: 'lead capture pendiente (Fase 3)' };
+      // TODO(leads.capture) · Fase 3
+      return { skipped: true, reason: 'lead capture pendiente' };
 
-    // Fase 4
     case QUEUES.mlSync:
-      // TODO(ml.sync): import + diff + upsert, con rate limit por tenant
-      return { skipped: true, reason: 'ml sync pendiente (Fase 4)' };
+      // TODO(ml.sync) · Fase 4
+      return { skipped: true, reason: 'ml sync pendiente' };
 
-    // Fase 5
     case QUEUES.igPublish:
-      // TODO(ig.publish): container + media_publish
-      return { skipped: true, reason: 'ig publish pendiente (Fase 5)' };
+      // TODO(ig.publish) · Fase 5
+      return { skipped: true, reason: 'ig publish pendiente' };
+
+    case QUEUES.maintenance: {
+      const kind = (job.data as { kind?: string }).kind;
+      if (kind === 'sweep_media') return { swept: await sweepStaleUploads() };
+      return handleMaintenance(job);
+    }
 
     default:
       throw new Error(`Cola sin handler: ${queue}`);
   }
+}
+
+function createStorage(): Storage {
+  const hasS3 =
+    Boolean(env.r2.accountId) &&
+    Boolean(env.r2.accessKeyId) &&
+    Boolean(env.r2.secretAccessKey) &&
+    Boolean(env.r2.bucket);
+
+  if (hasS3) {
+    return new S3Storage({
+      endpoint: `https://${env.r2.accountId}.r2.cloudflarestorage.com`,
+      region: 'auto',
+      bucket: env.r2.bucket as string,
+      accessKeyId: env.r2.accessKeyId as string,
+      secretAccessKey: env.r2.secretAccessKey as string,
+      publicBaseUrl: env.r2.publicBaseUrl ?? null,
+    });
+  }
+
+  return new LocalStorage('./.tmp/media', '/media');
 }
 
 // --- Cierre ordenado -------------------------------------------------------
@@ -111,3 +147,5 @@ async function shutdown(signal: string): Promise<void> {
 
 process.on('SIGTERM', () => void shutdown('SIGTERM'));
 process.on('SIGINT', () => void shutdown('SIGINT'));
+
+export { queueOptions };

@@ -6,5 +6,7 @@
   "0004_crm",
   "0005_integrations",
   "0006_ops",
-  "0007_rls"
+  "0007_rls",
+  "0008_catalog_extras",
+  "0009_rls_extras"
 ]

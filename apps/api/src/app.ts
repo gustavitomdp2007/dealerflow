@@ -1,6 +1,7 @@
 import cookie from '@fastify/cookie';
 import cors from '@fastify/cors';
 import helmet from '@fastify/helmet';
+import multipart from '@fastify/multipart';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { getEnv } from '@dealerflow/config';
 import { registerErrorHandler } from './plugins/error-handler.js';
@@ -9,7 +10,10 @@ import { registerRateLimit } from './plugins/rate-limit.js';
 import { registerTenantResolution } from './plugins/tenant.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { healthRoutes } from './modules/health/routes.js';
+import { mediaRoutes } from './modules/media/routes.js';
+import { publicRoutes } from './modules/public/routes.js';
 import { tenantRoutes } from './modules/tenants/routes.js';
+import { vehicleRoutes } from './modules/vehicles/routes.js';
 import './types.js';
 
 export async function buildApp(): Promise<FastifyInstance> {
@@ -66,6 +70,12 @@ export async function buildApp(): Promise<FastifyInstance> {
     },
   });
 
+  // Multipart para la subida de fotos. El limite de tamaño va por ruta: el
+  // bodyLimit global de 1 MB es para la API de datos.
+  await app.register(multipart, {
+    limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 10 },
+  });
+
   // --- Orden de los hooks importa ------------------------------------------
   // 1. rate limit global (protege antes de tocar la base)
   // 2. tenant (host -> concesionaria)
@@ -81,6 +91,9 @@ export async function buildApp(): Promise<FastifyInstance> {
   await app.register(healthRoutes);
   await app.register(authRoutes);
   await app.register(tenantRoutes);
+  await app.register(vehicleRoutes);
+  await app.register(mediaRoutes);
+  await app.register(publicRoutes);
 
   return app;
 }

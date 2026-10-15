@@ -22,6 +22,9 @@ pgdata/
 tmp/
 *.tsbuildinfo
 
+# cache de turbo
+.turbo/
+
 # artefactos de media generados
 uploads/
 media/

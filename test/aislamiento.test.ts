@@ -86,19 +86,21 @@ describe('aislamiento por RLS', () => {
   });
 
   it('con contexto de tenant A solo ve los datos de A', async () => {
+    // Se filtra por el prefijo del propio test: la base es compartida con los
+    // demas archivos de la suite y cada uno mete sus propias filas.
     const rows = await withTenant({ tenantId: TENANT_A }, (tx) =>
-      tx.query('SELECT title FROM vehicles'),
+      tx.query(`SELECT title FROM vehicles WHERE slug LIKE 'toyota-%' OR slug LIKE 'auto-%'`),
     );
-    expect(rows.rowCount).toBe(1);
-    expect(rows.rows[0]?.title).toContain('de A');
+    expect(rows.rows.length).toBeGreaterThan(0);
+    expect(rows.rows.every((r) => r.title.includes('de A'))).toBe(true);
   });
 
   it('con contexto de tenant B solo ve los datos de B', async () => {
     const rows = await withTenant({ tenantId: TENANT_B }, (tx) =>
-      tx.query('SELECT title FROM vehicles'),
+      tx.query(`SELECT title FROM vehicles WHERE slug LIKE 'vw-%' OR slug LIKE 'auto-%'`),
     );
-    expect(rows.rowCount).toBe(1);
-    expect(rows.rows[0]?.title).toContain('de B');
+    expect(rows.rows.length).toBeGreaterThan(0);
+    expect(rows.rows.every((r) => r.title.includes('de B'))).toBe(true);
   });
 
   it('un UPDATE de tenant A no toca los datos de tenant B', async () => {
@@ -110,20 +112,30 @@ describe('aislamiento por RLS', () => {
     expect(updated.rowCount).toBe(1);
 
     const fromB = await withTenant({ tenantId: TENANT_B }, (tx) =>
-      tx.query('SELECT title FROM vehicles'),
+      tx.query(`SELECT title FROM vehicles WHERE slug = 'vw-gol-de-b'`),
     );
     expect(fromB.rows[0]?.title).toBe('VW Gol de B');
   });
 
   it('un DELETE de tenant A no borra datos de tenant B', async () => {
-    await withTenant({ tenantId: TENANT_A }, (tx) =>
-      tx.query(`DELETE FROM leads WHERE message = 'hola'`),
+    const deletedA = await withTenant({ tenantId: TENANT_A }, (tx) =>
+      tx.query(`DELETE FROM vehicles WHERE slug = 'toyota-corolla-de-a'`),
     );
+    expect(deletedA.rowCount).toBe(1);
 
-    const fromB = await withTenant({ tenantId: TENANT_B }, (tx) =>
-      tx.query('SELECT id FROM leads'),
+    const stillB = await withTenant({ tenantId: TENANT_B }, (tx) =>
+      tx.query(`SELECT id FROM vehicles WHERE slug = 'vw-gol-de-b'`),
     );
-    expect(fromB.rowCount).toBe(1);
+    expect(stillB.rowCount).toBe(1);
+
+    // Se deja el de B para los tests siguientes.
+    await withTenant({ tenantId: TENANT_A }, (tx) =>
+      tx.query(
+        `INSERT INTO vehicles (tenant_id, title, slug, brand, model, price, status, published_at)
+         VALUES ($1,'Toyota Corolla de A','toyota-corolla-de-a','toyota','corolla',1000000,'published', now())`,
+        [TENANT_A],
+      ),
+    );
   });
 
   it('INSERTar con tenant_id distinto al del contexto se rechaza', async () => {

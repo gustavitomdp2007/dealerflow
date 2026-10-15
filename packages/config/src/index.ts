@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import dotenv from 'dotenv';
 import { z } from 'zod';
 
@@ -88,10 +90,25 @@ let dotenvLoaded = false;
 function loadDotenvOnce(): void {
   if (dotenvLoaded) return;
   dotenvLoaded = true;
-  try {
-    dotenv.config({ quiet: true });
-  } catch {
-    // dotenv es opcional: en produccion las variables llegan del entorno.
+
+  // El .env vive en la RAIZ del monorepo, pero cada proceso arranca desde su
+  // propia carpeta (apps/web, apps/api...). Se busca hacia arriba hasta
+  // encontrarlo; en produccion no existe y las variables llegan del entorno.
+  const candidates = [
+    resolve(process.cwd(), '.env'),
+    resolve(process.cwd(), '../.env'),
+    resolve(process.cwd(), '../../.env'),
+    resolve(process.cwd(), '../../../.env'),
+  ];
+
+  for (const path of candidates) {
+    try {
+      if (!existsSync(path)) continue;
+      dotenv.config({ path, quiet: true });
+      break;
+    } catch {
+      // dotenv es opcional.
+    }
   }
 }
 
